@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dashboard Porsche — Vendas</title>
+  <style>
+    /* Estética inspirada: elegante, escuro, tipografia sóbria */
+    :root{
+      --bg:#0b0b0b;
+      --panel:#0f1113;
+      --muted:#9aa0a6;
+      --accent:#c9a15a; /* tom metálico dourado */
+      --white:#f5f5f5;
+      --glass: rgba(255,255,255,0.03);
+      --card-radius:12px;
+      font-family: "Helvetica Neue", Arial, sans-serif;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#070708 0%, #0b0b0b 100%);color:var(--white);}
+    .container{max-width:1400px;margin:28px auto;padding:24px;display:grid;grid-template-columns:320px 1fr;gap:24px;}
+    .sidebar{background:var(--panel);padding:20px;border-radius:var(--card-radius);box-shadow:0 6px 18px rgba(0,0,0,0.6);}
+    .brand{display:flex;align-items:center;gap:12px;margin-bottom:18px;}
+    .logo{width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,#111 0%, #222 100%);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent);font-size:18px;}
+    h1{font-size:20px;margin:0;color:var(--white);letter-spacing:0.6px;}
+    p.lead{color:var(--muted);margin:6px 0 18px;font-size:13px;}
+    .filter-group{margin-bottom:14px;}
+    label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px;}
+    select, input[type="date"]{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:var(--white);outline:none;}
+    .btn{display:inline-block;padding:10px 14px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--white);cursor:pointer;margin-top:8px;}
+    .main{display:flex;flex-direction:column;gap:18px;}
+    .top-row{display:flex;gap:18px;}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:18px;border-radius:var(--card-radius);box-shadow:0 8px 24px rgba(0,0,0,0.6);flex:1;}
+    .kpis{display:flex;gap:12px;}
+    .kpi{flex:1;padding:12px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));}
+    .kpi h3{margin:0;font-size:13px;color:var(--muted);font-weight:500;}
+    .kpi p{margin:8px 0 0;font-size:20px;font-weight:700;color:var(--white);}
+    .charts{display:grid;grid-template-columns:1fr 420px;gap:18px;}
+    canvas{width:100%;height:320px;border-radius:10px;background:transparent;}
+    .small-canvas{height:260px;}
+    footer{margin-top:8px;color:var(--muted);font-size:12px;text-align:right;}
+    /* responsive */
+    @media (max-width:1100px){
+      .container{grid-template-columns:1fr; padding:16px;}
+      .charts{grid-template-columns:1fr;}
+    }
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="Dashboard Porsche Vendas">
+    <aside class="sidebar" aria-label="Filtros">
+      <div class="brand">
+        <div class="logo">P</div>
+        <div>
+          <h1>Porsche Sales Dashboard</h1>
+          <p class="lead">Visão executiva — vendas por modelo, cidade e evolução temporal</p>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <label for="filterModel">Modelo da Porsche</label>
+        <select id="filterModel" multiple size="6"></select>
+      </div>
+
+      <div class="filter-group">
+        <label for="filterYear">Model Year</label>
+        <select id="filterYear" multiple size="6"></select>
+      </div>
+
+      <div class="filter-group">
+        <label for="filterCity">City</label>
+        <select id="filterCity" multiple size="6"></select>
+      </div>
+
+      <div class="filter-group">
+        <label for="filterPay">Pay Method</label>
+        <select id="filterPay" multiple size="6"></select>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="btn" id="applyFilters">Aplicar filtros</button>
+        <button class="btn" id="resetFilters">Limpar</button>
+      </div>
+
+      <div style="margin-top:18px;color:var(--muted);font-size:13px;">
+        <strong>Fonte:</strong> Dados internos de vendas (arquivo Excel).
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="top-row">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <h2 style="margin:0;font-size:16px;">KPIs</h2>
+              <p style="margin:6px 0 0;color:var(--muted);font-size:13px;">Resumo rápido das vendas filtradas</p>
+            </div>
+            <div style="text-align:right;color:var(--muted);font-size:12px;">Atualizado: <span id="lastUpdated">—</span></div>
+          </div>
+
+          <div class="kpis" style="margin-top:14px;">
+            <div class="kpi">
+              <h3>Total Vendas</h3>
+              <p id="kpiTotalSales">—</p>
+            </div>
+            <div class="kpi">
+              <h3>Receita Total</h3>
+              <p id="kpiRevenue">—</p>
+            </div>
+            <div class="kpi">
+              <h3>Preço Médio</h3>
+              <p id="kpiAvgPrice">—</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="max-width:420px;">
+          <h2 style="margin:0;font-size:16px;">Top Modelos por Cidade</h2>
+          <p style="margin:6px 0 12px;color:var(--muted);font-size:13px;">Selecione uma cidade para ver os modelos mais vendidos</p>
+          <canvas id="barCityModel" class="small-canvas" aria-label="Gráfico de barras - modelos por cidade"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0;font-size:16px;">Evolução de Vendas (Período)</h2>
+        <p style="margin:6px 0 12px;color:var(--muted);font-size:13px;">Linha temporal com soma de vendas por mês</p>
+        <canvas id="lineSales" aria-label="Gráfico de linha - evolução de vendas"></canvas>
+      </div>
+
+      <div class="charts">
+        <div class="card">
+          <h2 style="margin:0;font-size:16px;">Distribuição por Ano de Modelo</h2>
+          <p style="margin:6px 0 12px;color:var(--muted);font-size:13px;">Qual o ano de modelo mais vendido</p>
+          <canvas id="pieModelYear" aria-label="Gráfico pizza - distribuição por ano"></canvas>
+        </div>
+
+        <div class="card">
+          <h2 style="margin:0;font-size:16px;">Insight: Carros Populares por Cidade</h2>
+          <p style="margin:6px 0 12px;color:var(--muted);font-size:13px;">Lista dinâmica com os modelos mais frequentes por cidade</p>
+          <div id="popularList" style="color:var(--white);font-size:14px;"></div>
+        </div>
+      </div>
+
+      <footer>Design inspirado no estilo Porsche Brasil — executivo, elegante e refinado.</footer>
+    </main>
+  </div>
+
+  <script>
+    /****************************************************************
+     * Dados extraídos do Excel (amostra). Substitua/complete conforme necessário.
+     * Campos usados: SaleDateSanitized, PorscheModelSanitized, ModelYearSanitized,
+     * SalesPriceSanitized, CitySanitized, PayMethodSanitized
+     ****************************************************************/
+    const rawData = [
+      {date:"2024-03-14", model:"911 Turbo S", year:2024, price:235000, city:"Seattle", pay:"Wire Transfer"},
+      {date:"2024-04-18", model:"Cayenne Coupe", year:2023, price:112750, city:"Austin", pay:"Financing"},
+      {date:"2024-05-22", model:"Taycan 4S", year:2024, price:121000, city:"Los Angeles", pay:"Bank Transfer"},
+      {date:"2024-07-11", model:"911 Carrera S", year:2020, price:96300, city:"New York", pay:"Lease"},
+      {date:"2024-08-19", model:"718 Boxster", year:2021, price:73500, city:"Chicago", pay:"Debit Card"},
+      {date:"2024-09-02", model:"Macan GTS", year:2024, price:95000, city:"Phoenix", pay:"Financing"},
+      {date:"2024-09-17", model:"Taycan Turbo", year:2023, price:153200.5, city:"Dallas", pay:"ACH Payment"},
+      {date:"2024-12-12", model:"Cayenne Turbo GT", year:2024, price:188000, city:"Houston", pay:"Crypto Payment"},
+      {date:"2025-01-06", model:"Macan", year:2021, price:58900, city:"Orlando", pay:"Bank Transfer"},
+      {date:"2025-02-14", model:"Taycan Cross Turismo", year:2023, price:118500, city:"Charlotte", pay:"Wire Transfer"},
+      {date:"2025-03-21", model:"911 Targa 4S", year:2024, price:158750, city:"Minneapolis", pay:"Lease"},
+      {date:"2025-04-09", model:"Macan Electric", year:2025, price:86500, city:"San Antonio", pay:"Wire Transfer"},
+      {date:"2025-05-12", model:"Taycan GTS", year:2023, price:139000, city:"Raleigh", pay:"Financing"},
+      {date:"2025-06-18", model:"Cayenne", year:2021, price:76800, city:"Detroit", pay:"Credit Card"},
+      {date:"2025-07-07", model:"911 Carrera GTS", year:2022, price:119900, city:"Indianapolis", pay:"Cash"},
+      {date:"2025-07-22", model:"Panamera 4 E-Hybrid", year:2023, price:109250, city:"Fort Worth", pay:"Lease"},
+      {date:"2025-08-14", model:"Macan T", year:2022, price:82000, city:"Jacksonville", pay:"Wire Transfer"},
+      {date:"2025-09-01", model:"Taycan Turbo S", year:2025, price:214000, city:"San Diego", pay:"Crypto Payment"},
+      {date:"2025-09-18", model:"Cayenne S", year:2023, price:98200, city:"Sacramento", pay:"Bank Transfer"},
+      {date:"2025-10-04", model:"Macan", year:2022, price:67500, city:"Cleveland", pay:"Financing"},
+      {date:"2025-10-12", model:"Taycan", year:2025, price:116900, city:"Milwaukee", pay:"Wire Transfer"},
+      {date:"2025-10-29", model:"Panamera 4S", year:2024, price:112000, city:"Kansas City", pay:"Cash"},
+      {date:"2026-01-28", model:"Taycan Turbo", year:2025, price:158500, city:"Atlanta", pay:"Crypto Payment"},
+      {date:"2026-02-19", model:"Panamera", year:2020, price:71500, city:"Tulsa", pay:"Wire Transfer"},
+      {date:"2026-03-01", model:"Macan Electric", year:2025, price:89700, city:"New Orleans", pay:"Lease"},
+      {date:"2026-04-21", model:"911 Dakar", year:2024, price:268900, city:"Riverside", pay:"Credit Card"},
+      {date:"2026-05-23", model:"Cayenne Turbo GT", year:2025, price:200000, city:"Cincinnati", pay:"Wire Transfer"},
+      {date:"2026-06-15", model:"718 Cayman GT4 RS", year:2024, price:176400, city:"Plano", pay:"Credit Card"},
+      {date:"2026-07-07", model:"Macan", year:2021, price:59000, city:"Greensboro", pay:"Financing"},
+      {date:"2026-09-09", model:"Macan GTS", year:2024, price:96800, city:"Durham", pay:"ACH Payment"},
+      {date:"2026-09-28", model:"Cayenne E-Hybrid", year:2023, price:94300, city:"Madison", pay:"Cash"},
+      {date:"2026-10-06", model:"911 Turbo S", year:2025, price:242000, city:"Lubbock", pay:"Crypto Payment"},
+      {date:"2026-10-29", model:"Macan Electric", year:2026, price:91300, city:"Irvine", pay:"Wire Transfer"},
+      {date:"2026-12-11", model:"911 Targa 4S", year:2023, price:156500, city:"Chesapeake", pay:"Cash"},
+      {date:"2027-01-15", model:"911 Carrera", year:2024, price:126900, city:"Orlando", pay:"Credit Card"},
+      {date:"2027-03-05", model:"Panamera", year:2021, price:81000, city:"Austin", pay:"Cash"},
+      {date:"2027-04-02", model:"911 Turbo S", year:2026, price:249300, city:"Boston", pay:"Wire Transfer"},
+      {date:"2027-05-27", model:"Panamera 4S", year:2024, price:119000, city:"San Francisco", pay:"Credit Card"},
+      {date:"2027-09-25", model:"Cayenne Turbo GT", year:2025, price:204800, city:"Wichita", pay:"Credit Card"},
+      {date:"2027-10-01", model:"911 Dakar", year:2024, price:271700, city:"New Orleans", pay:"Lease"}
+    ];
+
+    // UTIL: parse date and ensure numeric types
+    const data = rawData.map(r => ({
+      date: new Date(r.date),
+      model: r.model,
+      year: Number(r.year),
+      price: Number(r.price),
+      city: r.city,
+      pay: r.pay
+    }));
+
+    // UI elements
+    const elModel = document.getElementById('filterModel');
+    const elYear = document.getElementById('filterYear');
+    const elCity = document.getElementById('filterCity');
+    const elPay = document.getElementById('filterPay');
+    const btnApply = document.getElementById('applyFilters');
+    const btnReset = document.getElementById('resetFilters');
+    const lastUpdated = document.getElementById('lastUpdated');
+
+    // canvases
+    const canvasBar = document.getElementById('barCityModel');
+    const canvasLine = document.getElementById('lineSales');
+    const canvasPie = document.getElementById('pieModelYear');
+
+    // KPIs
+    const kpiTotalSales = document.getElementById('kpiTotalSales');
+    const kpiRevenue = document.getElementById('kpiRevenue');
+    const kpiAvgPrice = document.getElementById('kpiAvgPrice');
+    const popularList = document.getElementById('popularList');
+
+    // populate filter options
+    function unique(arr, key){ return [...new Set(arr.map(x => x[key]))].sort(); }
+    function populateFilters(){
+      const models = unique(data,'model');
+      const years = unique(data,'year');
+      const cities = unique(data,'city');
+      const pays = unique(data,'pay');
+
+      models.forEach(m => { const o=document.createElement('option'); o.value=m; o.textContent=m; elModel.appendChild(o); });
+      years.forEach(y => { const o=document.createElement('option'); o.value=y; o.textContent=y; elYear.appendChild(o); });
+      cities.forEach(c => { const o=document.createElement('option'); o.value=c; o.textContent=c; elCity.appendChild(o); });
+      pays.forEach(p => { const o=document.createElement('option'); o.value=p; o.textContent=p; elPay.appendChild(o); });
+    }
+
+    // read selected filters
+    function getSelectedOptions(selectEl){
+      return Array.from(selectEl.selectedOptions).map(o => o.value);
+    }
+
+    // filter data
+    function applyFilterSet(){
+      const selModels = getSelectedOptions(elModel);
+      const selYears = getSelectedOptions(elYear).map(Number);
+      const selCities = getSelectedOptions(elCity);
+      const selPays = getSelectedOptions(elPay);
+
+      let filtered = data.slice();
+      if(selModels.length) filtered = filtered.filter(d => selModels.includes(d.model));
+      if(selYears.length) filtered = filtered.filter(d => selYears.includes(d.year));
+      if(selCities.length) filtered = filtered.filter(d => selCities.includes(d.city));
+      if(selPays.length) filtered = filtered.filter(d => selPays.includes(d.pay));
+      return filtered;
+    }
+
+    // KPIs calculation
+    function computeKPIs(filtered){
+      const total = filtered.length;
+      const revenue = filtered.reduce((s,r)=>s + (isNaN(r.price)?0:r.price),0);
+      const avg = total? (revenue/total):0;
+      kpiTotalSales.textContent = total;
+      kpiRevenue.textContent = revenue.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+      kpiAvgPrice.textContent = avg? avg.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}) : '—';
+    }
+
+    // Chart drawing helpers (simple canvas charts)
+    function clearCanvas(c){ const ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height); }
+    function resizeCanvas(c){
+      const ratio = window.devicePixelRatio || 1;
+      const rect = c.getBoundingClientRect();
+      c.width = Math.floor(rect.width * ratio);
+      c.height = Math.floor(rect.height * ratio);
+      c.style.width = rect.width + 'px';
+      c.style.height = rect.height + 'px';
+      const ctx = c.getContext('2d');
+      ctx.setTransform(ratio,0,0,ratio,0,0);
+    }
+
+    // Bar chart: top models for selected city (or overall)
+    function drawBarCityModel(filtered){
+      resizeCanvas(canvasBar);
+      const ctx = canvasBar.getContext('2d');
+      clearCanvas(canvasBar);
+
+      // aggregate by model
+      const counts = {};
+      filtered.forEach(r => counts[r.model] = (counts[r.model]||0) + 1);
+      const items = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8);
+      if(items.length===0){
+        ctx.fillStyle = 'var(--muted)';
+        ctx.font = '14px Arial';
+        ctx.fillText('Sem dados para os filtros selecionados', 20, 40);
+        return;
+      }
+
+      const padding = 40;
+      const w = canvasBar.width / (window.devicePixelRatio || 1);
+      const h = canvasBar.height / (window.devicePixelRatio || 1);
+      const chartW = w - padding*2;
+      const chartH = h - padding*2;
+      const max = Math.max(...items.map(i=>i[1]));
+      const barH = chartH / items.length * 0.7;
+      ctx.font = '13px Arial';
+
+      items.forEach((it, idx) => {
+        const label = it[0], val = it[1];
+        const y = padding + idx * (chartH / items.length) + 6;
+        const barW = (val / max) * (chartW * 0.75);
+        // bar background
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(padding, y, chartW*0.8, barH);
+        // bar fill
+        ctx.fillStyle = '#c9a15a';
+        ctx.fillRect(padding, y, barW, barH);
+        // labels
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, padding + chartW*0.82, y + barH*0.6);
+        ctx.fillStyle = '#ddd';
+        ctx.fillText(val, padding + barW + 8, y + barH*0.6);
+      });
+    }
+
+    // Line chart: sales evolution by month (count of sales)
+    function drawLineSales(filtered){
+      resizeCanvas(canvasLine);
+      const ctx = canvasLine.getContext('2d');
+      clearCanvas(canvasLine);
+
+      if(filtered.length===0){
+        ctx.fillStyle = 'var(--muted)';
+        ctx.font = '14px Arial';
+        ctx.fillText('Sem dados para os filtros selecionados', 20, 40);
+        return;
+      }
+
+      // aggregate by month-year
+      const map = {};
+      filtered.forEach(r => {
+        const key = r.date.getFullYear() + '-' + String(r.date.getMonth()+1).padStart(2,'0');
+        map[key] = (map[key]||0) + 1;
+      });
+      const keys = Object.keys(map).sort();
+      const values = keys.map(k=>map[k]);
+
+      // canvas dims
+      const padding = 50;
+      const w = canvasLine.width / (window.devicePixelRatio || 1);
+      const h = canvasLine.height / (window.devicePixelRatio || 1);
+      const chartW = w - padding*2;
+      const chartH = h - padding*2;
+
+      // axes
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padding, padding);
+      ctx.lineTo(padding, padding + chartH);
+      ctx.lineTo(padding + chartW, padding + chartH);
+      ctx.stroke();
+
+      const max = Math.max(...values);
+      // draw line
+      ctx.beginPath();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#c9a15a';
+      keys.forEach((k,i) => {
+        const x = padding + (i/(keys.length-1 || 1)) * chartW;
+        const y = padding + chartH - (values[i]/(max || 1)) * chartH;
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      });
+      ctx.stroke();
+
+      // points
+      ctx.fillStyle = '#fff';
+      keys.forEach((k,i) => {
+        const x = padding + (i/(keys.length-1 || 1)) * chartW;
+        const y = padding + chartH - (values[i]/(max || 1)) * chartH;
+        ctx.beginPath();
+        ctx.arc(x,y,4,0,Math.PI*2);
+        ctx.fill();
+      });
+
+      // labels X
+      ctx.fillStyle = 'var(--muted)';
+      ctx.font = '12px Arial';
+      keys.forEach((k,i) => {
+        const x = padding + (i/(keys.length-1 || 1)) * chartW;
+        const label = k;
+        ctx.fillText(label, x-18, padding + chartH + 18);
+      });
+    }
+
+    // Pie chart: distribution by model year
+    function drawPieModelYear(filtered){
+      resizeCanvas(canvasPie);
+      const ctx = canvasPie.getContext('2d');
+      clearCanvas(canvasPie);
+
+      if(filtered.length===0){
+        ctx.fillStyle = 'var(--muted)';
+        ctx.font = '14px Arial';
+        ctx.fillText('Sem dados para os filtros selecionados', 20, 40);
+        return;
+      }
+
+      const counts = {};
+      filtered.forEach(r => counts[r.year] = (counts[r.year]||0) + 1);
+      const items = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+      const total = items.reduce((s,i)=>s+i[1],0);
+
+      const w = canvasPie.width / (window.devicePixelRatio || 1);
+      const h = canvasPie.height / (window.devicePixelRatio || 1);
+      const cx = w/2;
+      const cy = h/2;
+      const radius = Math.min(w,h)/3;
+
+      let start = -Math.PI/2;
+      items.forEach((it, idx) => {
+        const slice = it[1]/total * Math.PI*2;
+        const end = start + slice;
+        // color palette (muted metallics)
+        const colors = ['#c9a15a','#8fb3c9','#b07a9a','#6aa84f','#f39c12','#7f8c8d','#d35400'];
+        ctx.beginPath();
+        ctx.moveTo(cx,cy);
+        ctx.arc(cx,cy,radius,start,end);
+        ctx.closePath();
+        ctx.fillStyle = colors[idx % colors.length];
+        ctx.fill();
+        // label
+        const mid = (start+end)/2;
+        const lx = cx + Math.cos(mid)*(radius+30);
+        const ly = cy + Math.sin(mid)*(radius+10);
+        ctx.fillStyle = '#fff';
+        ctx.font = '12px Arial';
+        ctx.fillText(`${it[0]} (${it[1]})`, lx-20, ly);
+        start = end;
+      });
+    }
+
+    // Popular models by city (textual insight)
+    function renderPopularByCity(filtered){
+      const byCity = {};
+      filtered.forEach(r => {
+        byCity[r.city] = byCity[r.city] || {};
+        byCity[r.city][r.model] = (byCity[r.city][r.model]||0) + 1;
+      });
+      const cities = Object.keys(byCity).sort();
+      let html = '';
+      cities.forEach(city => {
+        const models = Object.entries(byCity[city]).sort((a,b)=>b[1]-a[1]).slice(0,3);
+        html += `<div style="margin-bottom:10px;"><strong style="color:var(--accent)">${city}</strong><div style="color:var(--muted);font-size:13px;">${models.map(m=>m[0] + ' ('+m[1]+')').join(' • ')}</div></div>`;
+      });
+      popularList.innerHTML = html || '<div style="color:var(--muted)">Sem dados para os filtros selecionados</div>';
+    }
+
+    // main render
+    function renderAll(){
+      const filtered = applyFilterSet();
+      computeKPIs(filtered);
+      drawBarCityModel(filtered);
+      drawLineSales(filtered);
+      drawPieModelYear(filtered);
+      renderPopularByCity(filtered);
+      lastUpdated.textContent = new Date().toLocaleString();
+    }
+
+    // reset filters
+    function resetFilters(){
+      [elModel,elYear,elCity,elPay].forEach(s => { for(let i=0;i<s.options.length;i++) s.options[i].selected=false; });
+      renderAll();
+    }
+
+    // init
+    populateFilters();
+    renderAll();
+
+    // events
+    btnApply.addEventListener('click', renderAll);
+    btnReset.addEventListener('click', resetFilters);
+
+    // responsive redraw
+    window.addEventListener('resize', () => { renderAll(); });
+
+    // Accessibility: keyboard quick apply (Enter)
+    document.addEventListener('keydown', (e) => { if(e.key==='Enter') renderAll(); });
+
+    /****************************************************************
+     * Observações e próximos passos (sugestões de melhoria técnica):
+     * - Para datasets maiores, carregar os dados via fetch (CSV/JSON) e paginar.
+     * - Substituir os gráficos canvas por biblioteca (Chart.js / D3) para interatividade avançada.
+     * - Adicionar export (PDF/PNG) e drill-down por vendedor.
+     ****************************************************************/
+  </script>
+</body>
+</html>
